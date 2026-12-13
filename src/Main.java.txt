@@ -1,0 +1,111 @@
+Workshop shop;
+int flowRefused,flowDone,flowLeft;
+java.util.Map<Integer,Vehicle> activeById=new java.util.HashMap<>();
+java.util.ArrayDeque<String> recent=new java.util.ArrayDeque<>();
+java.util.ArrayList<Vehicle> rolling=new java.util.ArrayList<>();
+String status="CSV после закрытия смены";
+String[] variants={"Базовый вариант","Три подъёмника","Семь мест","Три подъёмника и четыре механика","Остановка П1","Исходный","Подмена мастера","Пять дней подряд"};
+boolean saved=false;
+void startShift(){
+    Workshop.Config cfg=Workshop.config(scenario);
+    int days=scenario==7?5:1;
+    shop=new Workshop(cfg,Workshop.days(cfg,runSeed,days),true,days,true);
+    shop.observer=m->{
+        Workshop.Car c=m.car();
+        if(m.from()==Workshop.State.IN){
+            Vehicle v=add_vehicles();
+            v.bind(c,cfg.lifts());rolling.add(v);
+            activeById.put(c.id,v);
+            entry.take(v);
+        } else {
+            Vehicle v=activeById.get(c.id);
+            switch(m.from()){
+                case DESK -> frontDesk.free(v);
+                case INSPECT -> masterCheck.free(v);
+                case WAIT_MASTER -> {if(m.to()==Workshop.State.LEFT)masterCheck.free(v);}
+                case PARTS -> supply.free(v);
+                case LIFT -> liftWork.free(v);
+                case FLOOR -> floorWork.free(v);
+                default -> {}
+            }
+        }
+        String info=m.to()==Workshop.State.LIFT?" "+(c.bay+1):m.to()==Workshop.State.FLOOR?" "+(c.bay+1-cfg.lifts()):"";
+        recent.addFirst(String.format(java.util.Locale.forLanguageTag("ru"),"%6.2f мин     № %-3d     %s   →   %s%s",m.minute(),c.id,Motion.label(m.from()),Motion.label(m.to()),info));
+        if(recent.size()>3)recent.removeLast();
+    };
+    planNext();
+    create_Animate(0.05);
+}
+void planNext(){
+    double delay=Math.max(0,shop.next()-time());
+    switch(shop.kind()){
+        case ARRIVE -> create_Arrival(delay);
+        case REGISTERED -> create_Registration(delay);
+        case CHECKED -> create_Inspection(delay);
+        case DELIVERED -> create_Delivery(delay);
+        case FINISH -> create_ReleasePost(delay);
+        case TIMEOUT -> create_LeaveQueue(delay);
+        case RESUME -> create_ShiftClock(delay);
+    }
+}
+void tick(){
+    shop.advance(shop.next());
+    if(shop.now<shop.horizon)planNext();else finishShift();
+}
+void frame(){
+    for(java.util.Iterator<Vehicle> it=rolling.iterator();it.hasNext();){
+        Vehicle v=it.next();v.updatePose(time());
+        if(v.ticket.exit>=0&&time()-v.ticket.exit>=2.6)it.remove();
+    }
+    if(time()+.05<shop.horizon)create_Animate(.05);
+}
+String clockLabel(){
+    int day=Math.min((int)(time()/600)+1,(int)(shop.horizon/600));
+    return (scenario==7?"Д"+day+"  ":"")+String.format(java.util.Locale.ROOT,"%03d / 600 мин",(int)time()-600*(day-1));
+}
+String history(int i){return recent.size()>i?recent.toArray(new String[0])[i]:"";}
+String rate(double x){return String.format(java.util.Locale.forLanguageTag("ru"),"%.1f %%",x);}
+String data(int i){
+    if(shop==null)return "";
+    Workshop w=shop;
+    return switch(i){
+        case 0 -> ""+w.cars.size();case 1 -> ""+w.completed;case 2 -> ""+w.refused;case 3 -> ""+w.left;
+        case 4 -> ""+w.remaining();
+        case 5 -> w.clerk==null?"свободен":"№ "+w.clerk.id;
+        case 6 -> w.master!=null?"№ "+w.master.id:w.pause()?"перерыв":"свободен";
+        case 7 -> w.working()+" / "+w.cfg.crew();
+        case 8 -> w.occupied+" / "+w.cfg.spaces();
+        case 9,10,11 -> i-9<w.cfg.lifts()?rate(w.load(i-9)):"резерв";
+        case 12 -> rate(w.crewLoad());case 13 -> rate(w.adminLoad());case 14 -> rate(w.masterLoad());
+        default -> "";
+    };
+}
+String slotInfo(int i){
+    if(shop==null||i>=shop.parking.length||shop.parking[i]==null)return "";
+    Workshop.Car c=shop.parking[i];
+    return switch(c.state){
+      case PARTS -> "детали";case READY -> "к посту";case DESK -> "приём";case INSPECT -> "осмотр";
+      case WAIT_MASTER -> "мастер";default -> "ждёт";
+    };
+}
+String postInfo(int i){
+    if(shop==null)return "";
+    if(i==2&&shop.cfg.lifts()==2)return "";
+    Workshop.Car c=shop.posts[i<3?i:shop.cfg.lifts()+i-3];
+    return c!=null?"№ "+c.id+"  /  М"+(c.mechanic+1):i==0&&shop.blocked()?"стоп":"";
+}
+void finishShift(){
+    if(saved||time()<shop.horizon-0.00001)return;
+    shop.advance(shop.horizon);saved=true;
+    try{
+        java.nio.file.Path parent=java.nio.file.Path.of(System.getProperty("user.home"),"Desktop","AutoService2026_Runs");
+        java.nio.file.Files.createDirectories(parent);
+        java.nio.file.Path dir=java.nio.file.Files.createTempDirectory(parent,(scenario==7?"Week":shop.cfg.key())+"_seed"+runSeed+"_");
+        shop.export(dir);
+        java.nio.file.Files.writeString(dir.resolve("process.csv"),"completed,refused,left,desk,master,parts,lift,floor\n"
+            +Workshop.row(flowDone,flowRefused,flowLeft,frontDesk.size(),masterCheck.size(),supply.size(),liftWork.size(),floorWork.size()));
+        if(scenario==0) Batch.run(dir.resolve("series"));
+        status="CSV сохранены";
+        traceln("AUTOSERVICE_OK "+dir);
+    }catch(java.io.IOException e){status="Ошибка сохранения CSV";traceln(e.toString());}
+}

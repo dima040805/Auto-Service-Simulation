@@ -1,0 +1,13 @@
+.DS_Store
+build/
+results_regenerated/
+*.class
+*.bak
+*.alp.bak*
+*.log
+*.tmp
+__pycache__/
+.venv/
+model/*_database/
+model/*_backup*/
+model/*.alp~

@@ -1,0 +1,15 @@
+Workshop.Car ticket;
+Motion path;
+boolean shown;
+void bind(Workshop.Car record,int lifts){
+    ticket=record;
+    path=new Motion(record,lifts);
+    updatePose(time());
+}
+int paintIndex(){return ticket==null?0:ticket.id%6;}
+void updatePose(double t){
+    shown=path!=null&&path.visible(t);
+    if(!shown){setXY(-250,-250);return;}
+    Motion.Pose p=path.at(t);
+    setXY(p.x(),p.y());setRotation(p.angle());
+}
