@@ -7,6 +7,10 @@ public class Checks {
     static Workshop run(int s,Workshop.Ticket... input){
         var w=new Workshop(Workshop.config(s),List.of(input),true);w.advance(600);return w;
     }
+    static Workshop runFailure(double minute){
+        Workshop w=new Workshop(Workshop.config(8),List.of(t(1,true,0,10)),true);
+        w.addFailure(minute,30);w.advance(600);return w;
+    }
     public static void main(String[] args){
         test(run(0).remaining()==0&&run(0).metrics()[0]==0,"empty shift");
         var a=t(1,true,10,7);var b=t(2,true,10,7);
@@ -41,6 +45,17 @@ public class Checks {
         }
         var skip=new Workshop(new Workshop.Config(1,5,3,6,false,false),last.subList(1,3),true,2,true);
         skip.advance(1200);test(skip.cars.get(1).start==604,"parts pending do not block service");
+        var fail=runFailure(5);
+        test(fail.interrupted==1&&fail.cars.get(0).exit==44&&Math.abs(fail.load(0)-10./6)<1e-8,"interrupted repair resumes, downtime excluded");
+        var idle=runFailure(14);
+        test(idle.interrupted==0&&idle.cars.get(0).exit==14,"completion at failure instant precedes stop");
+        for(int seed=1;seed<=20;seed++){
+            for(var ticket:Workshop.input(Workshop.config(0),seed)){
+                var type=ticket.service();
+                if(ticket.lift()!=type.lift||type.delivery!=(ticket.parts()>0)||ticket.work()<type.min||ticket.work()>=type.max)throw new AssertionError();
+            }
+        }
+        test(true,"service determines delivery, lift and duration");
         test(true,"140 stepped vs terminating runs");
     }
 }

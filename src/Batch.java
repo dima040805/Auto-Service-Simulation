@@ -21,6 +21,15 @@ public final class Batch {
             if(seed==1)w.export(dir.resolve(cfg.key()));
         }
         Files.writeString(dir.resolve("runs.csv"),out);
+        StringBuilder breakdown=new StringBuilder("seed,down,up,interrupted_car,"+Workshop.HEAD+"\n");
+        for(int seed=1;seed<=20;seed++){
+            var base=Workshop.config(8);
+            var f=new Workshop(base,Workshop.input(base,seed),seed==1);
+            f.randomFailure(seed);f.advance(f.horizon);
+            breakdown.append(Workshop.row(seed,f.failedAt,f.restoredAt,f.interrupted).strip()+","+f.summary());
+            if(seed==1)f.export(dir.resolve(f.key()));
+        }
+        Files.writeString(dir.resolve("failures.csv"),breakdown);
         StringBuilder week=new StringBuilder("seed,priority,day,opening,arrivals,completed,refused,left,closing,parking,repair,lift1,lift2,parked_ids,in_service_ids\n");
         var cfg=Workshop.config(0);
         for(int seed=1;seed<=20;seed++)for(boolean priority:new boolean[]{true,false}){

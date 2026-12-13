@@ -4,12 +4,13 @@ java.util.Map<Integer,Vehicle> activeById=new java.util.HashMap<>();
 java.util.ArrayDeque<String> recent=new java.util.ArrayDeque<>();
 java.util.ArrayList<Vehicle> rolling=new java.util.ArrayList<>();
 String status="CSV после закрытия смены";
-String[] variants={"Базовый вариант","Три подъёмника","Семь мест","Три подъёмника и четыре механика","Остановка П1","Исходный","Подмена мастера","Пять дней подряд"};
+String[] variants={"Базовый вариант","Три подъёмника","Семь мест","Три подъёмника и четыре механика","Остановка П1","Исходный","Подмена мастера","Пять дней подряд","Поломка подъёмника № 1"};
 boolean saved=false;
 void startShift(){
     Workshop.Config cfg=Workshop.config(scenario);
     int days=scenario==7?5:1;
     shop=new Workshop(cfg,Workshop.days(cfg,runSeed,days),true,days,true);
+    if(scenario==8)shop.randomFailure(runSeed);
     shop.observer=m->{
         Workshop.Car c=m.car();
         if(m.from()==Workshop.State.IN){
@@ -45,6 +46,8 @@ void planNext(){
         case DELIVERED -> create_Delivery(delay);
         case FINISH -> create_ReleasePost(delay);
         case TIMEOUT -> create_LeaveQueue(delay);
+        case BREAKDOWN -> create_LiftFailure(delay);
+        case RESTORE -> create_LiftRecovery(delay);
         case RESUME -> create_ShiftClock(delay);
     }
 }
@@ -90,6 +93,7 @@ String slotInfo(int i){
 }
 String postInfo(int i){
     if(shop==null)return "";
+    if(i==0 && shop.broken)return "РЕМОНТ П1";
     if(i==2&&shop.cfg.lifts()==2)return "";
     Workshop.Car c=shop.posts[i<3?i:shop.cfg.lifts()+i-3];
     return c!=null?"№ "+c.id+"  /  М"+(c.mechanic+1):i==0&&shop.blocked()?"стоп":"";
@@ -100,7 +104,7 @@ void finishShift(){
     try{
         java.nio.file.Path parent=java.nio.file.Path.of(System.getProperty("user.home"),"Desktop","AutoService2026_Runs");
         java.nio.file.Files.createDirectories(parent);
-        java.nio.file.Path dir=java.nio.file.Files.createTempDirectory(parent,(scenario==7?"Week":shop.cfg.key())+"_seed"+runSeed+"_");
+        java.nio.file.Path dir=java.nio.file.Files.createTempDirectory(parent,(scenario==7?"Week":shop.key())+"_seed"+runSeed+"_");
         shop.export(dir);
         java.nio.file.Files.writeString(dir.resolve("process.csv"),"completed,refused,left,desk,master,parts,lift,floor\n"
             +Workshop.row(flowDone,flowRefused,flowLeft,frontDesk.size(),masterCheck.size(),supply.size(),liftWork.size(),floorWork.size()));

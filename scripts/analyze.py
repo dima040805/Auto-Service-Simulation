@@ -57,7 +57,34 @@ for s,rr in runs.items():
             assert start>=prev-1e-7;prev=end
     for k,v in busy.items():assert abs(float(rr[0]['lift'+str(k)])-v/6)<1e-6
     for k,v in [('completed','DONE'),('refused','REFUSED'),('left','LEFT')]:assert count[v]==num(rr[0],k)
-write('statistics.csv','scenario,metric,mean,sd,low,high',rows)
+failure=read("failures.csv")
+assert len(failure)==20
+for a,b in zip(failure,reference):
+    start,stop=float(a['down']),float(a['up'])
+    assert a['seed']==b['seed'] and num(a,'arrived')==num(b,'arrived')
+    assert 120<=start<=480 and 30<=stop-start<=90 and num(a,'peak')<=5
+    assert num(a,'arrived')==sum(num(a,k) for k in ('completed','refused','left','unfinished'))
+    assert 0<=float(a['lift1'])<=(600-stop+start)/6+1e-7
+for k in list(failure[0])[4:]:
+    if not all(r[k] for r in failure):continue
+    values=[float(r[k]) for r in failure]
+    rows.append(['Lift_failure',k,*interval(values)])
+    pairs.append(['Lift_failure',k,*interval([v-float(b[k]) for v,b in zip(values,reference)])])
+f=failure[0]
+down,up=float(f['down']),float(f['up'])
+interrupted=[];busy=0
+for c,b in zip(read("Lift_failure/cars.csv"),read(base+"/cars.csv")):
+    assert all(c[k]==b[k] for k in list(c)[:9])
+    if c['bay']!='1':continue
+    start=float(c['start']);end=start+float(c['work'])
+    assert not down<=start<up
+    if start<down<end:
+        interrupted.append(c['id']);end+=up-down;busy-=up-down
+    if end<=600:assert abs(end-float(c['exit']))<1e-7
+    busy+=min(600,end)-start
+assert interrupted==[f['interrupted_car']] and abs(busy/6-float(f['lift1']))<1e-6
+assert sum(num(a,'interrupted_car')>0 for a in failure)==16
+write('statistics.csv' ,'scenario,metric,mean,sd,low,high',rows)
 write('paired.csv','scenario,metric,mean,sd,low,high',pairs)
 weeks=defaultdict(list)
 for r in read('weeks.csv'):
@@ -73,10 +100,12 @@ for k in ('arrivals','completed','refused','left','closing'):
     a,b=([sum(num(r,k) for r in (weeks[str(i),pr] if k!='closing' else weeks[str(i),pr][-1:])) for i in range(1,21)] for pr in ('true','false'))
     totals.append([k,*interval(a),st.mean(b),*interval([x-y for x,y in zip(a,b)])])
 write('week_summary.csv','metric,mean,sd,low,high,fifo_mean,delta,delta_sd,delta_lo,delta_hi',totals)
-print('PASS: 620 shifts, 31 traced shifts, 40 five-day runs, 200 overnight balances.')
+print('PASS: 640 shifts, 32 traced shifts, 40 five-day runs, 200 overnight balances.')
 if (root/'native').is_dir():
     for sub in sorted((root/'native').iterdir()):
         if not sub.is_dir():continue
+        for extra in ('downtime.csv','days.csv'):
+            if (sub/extra).exists():assert (sub/extra).read_bytes()==(root/sub.name/extra).read_bytes()
         for name in ('events.csv','summary.csv','cars.csv'):
             assert (sub/name).read_bytes()==(root/sub.name/name).read_bytes(),(sub,name)
         p=read(sub/'process.csv')[0];m=read(sub/'summary.csv')[0]

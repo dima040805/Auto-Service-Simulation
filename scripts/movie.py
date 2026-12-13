@@ -6,7 +6,7 @@ import subprocess as sp,os
 fonts=Path(os.getenv('FONT_DIR','/System/Library/Fonts/Supplemental'))
 @lru_cache(None)
 def font(n):return ImageFont.truetype(str(fonts/'Arial Bold.ttf'),n)
-base=Image.open('model/site0.png').convert('RGB').resize((1240,756),Image.Resampling.LANCZOS)
+base=Image.open('model/site7.png').convert('RGB').resize((1240,756),Image.Resampling.LANCZOS)
 cars=[Image.open(f'model/car{i}.png').convert('RGBA').resize((54,30),Image.Resampling.LANCZOS) for i in range(6)]
 video=sp.Popen('ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s 1240x756 -r 24 -i - -c:v libx264 -threads 3 -crf 18 -preset veryfast -pix_fmt yuv420p -movflags +faststart replay.mp4'.split(),stdin=sp.PIPE)
 raw=sp.Popen('java -Dfile.encoding=UTF-8 -cp build Replay'.split(),stdout=sp.PIPE,encoding='utf8')
